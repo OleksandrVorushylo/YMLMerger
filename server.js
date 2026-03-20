@@ -61,6 +61,16 @@ app.post('/merge', upload.fields([
     const enZipFiles = req.files['en_zip'] || [];
     const ruZipFiles = req.files['ru_zip'] || [];
 
+    // Validate file sizes
+    const allFiles = [...enFiles, ...ruFiles, ...enZipFiles, ...ruZipFiles];
+    for (const file of allFiles) {
+        if (file.size > MAX_FILE_SIZE) {
+            return res.status(400).json({ 
+                error: `File ${file.originalname} exceeds maximum size of ${MAX_FILE_SIZE / (1024*1024)} MB` 
+            });
+        }
+    }
+
     // Build maps: relativePath -> buffer
     const enMap = new Map();
     const ruMap = new Map();
@@ -304,6 +314,8 @@ app.get('/download/:jobId', (req, res) => {
     res.setHeader('Content-Disposition', 'attachment; filename="ru_localization.zip"');
     res.send(zip);
 });
+
+const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 
 const PORT = 3000;
 app.listen(PORT, () => {

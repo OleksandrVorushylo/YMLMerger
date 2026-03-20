@@ -5,10 +5,13 @@ const path = require('path');
 
 const DICT_FILE = path.join(process.cwd(), 'dictionary.json');
 let customDict = {};
+let customDictMap = null;
 
 try {
     if (fs.existsSync(DICT_FILE)) {
         customDict = JSON.parse(fs.readFileSync(DICT_FILE, 'utf8'));
+        // Convert to Map for faster lookups
+        customDictMap = new Map(Object.entries(customDict));
     }
 } catch (e) {
     console.error('Failed to load dictionary.json:', e);
@@ -21,29 +24,67 @@ const TAG_REGEXES = [
     /£[a-zA-Z0-9_]+/g,
     /@([A-Z]{3})/g,
     /\b[a-zA-Z0-9]*_[a-zA-Z0-9_]+\b/g // Technical IDs (e.g. OCfA_battalion)
-];
+].map(regex => new RegExp(regex));
+
+// Simple LRU cache for shieldTags results
+class LRUCache {
+    constructor(maxSize = 1000) {
+        this.cache = new Map();
+        this.maxSize = maxSize;
+    }
+    
+    get(key) {
+        if (!this.cache.has(key)) return null;
+        const value = this.cache.get(key);
+        // Move to end (most recently used)
+        this.cache.delete(key);
+        this.cache.set(key, value);
+        return value;
+    }
+    
+    set(key, value) {
+        if (this.cache.has(key)) {
+            this.cache.delete(key);
+        } else if (this.cache.size >= this.maxSize) {
+            // Remove least recently used (first item)
+            const firstKey = this.cache.keys().next().value;
+            this.cache.delete(firstKey);
+        }
+        this.cache.set(key, value);
+    }
+}
+
+const shieldTagsCache = new LRUCache(500);
 
 async function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 function shieldTags(text) {
+    // Check cache first
+    const cached = shieldTagsCache.get(text);
+    if (cached) {
+        return cached;
+    }
+
     let shieldedText = text;
     const placeholders = [];
     let counter = 0;
 
     // 1. Shield glossary terms FIRST
-    for (const [en, ru] of Object.entries(customDict)) {
-        if (!en) continue;
-        // Escape regex chars just in case, use word boundaries
-        const escapedEn = en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const regex = new RegExp(`\\b${escapedEn}\\b`, 'g');
-        shieldedText = shieldedText.replace(regex, (match) => {
-            const placeholder = `{${counter++}}`;
-            // Push the Russian translation so it gets inserted on unshield
-            placeholders.push(ru); 
-            return placeholder;
-        });
+    if (customDictMap) {
+        for (const [en, ru] of customDictMap) {
+            if (!en) continue;
+            // Escape regex chars just in case, use word boundaries
+            const escapedEn = en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`\\b${escapedEn}\\b`, 'g');
+            shieldedText = shieldedText.replace(regex, (match) => {
+                const placeholder = `{${counter++}}`;
+                // Push the Russian translation so it gets inserted on unshield
+                placeholders.push(ru); 
+                return placeholder;
+            });
+        }
     }
 
     // 2. Shield game tags
@@ -54,14 +95,17 @@ function shieldTags(text) {
             return placeholder;
         });
     }
-    return { shieldedText, placeholders };
+    
+    const result = { shieldedText, placeholders };
+    shieldTagsCache.set(text, result);
+    return result;
 }
 
 function unshieldTags(text, placeholders) {
     let result = text;
-    for (let i = 0; i < placeholders.length; i++) {
-        const escaped = `\\{${i}\\}`;
-        result = result.replace(new RegExp(escaped, 'g'), placeholders[i]);
+    // Replace from the end to avoid issues with overlapping indices (e.g., {0} and {00})
+    for (let i = placeholders.length - 1; i >= 0; i--) {
+        result = result.split(`{${i}}`).join(placeholders[i]);
     }
     return result;
 }
