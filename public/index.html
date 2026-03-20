@@ -428,8 +428,12 @@
   <div class="card-header" style="flex-wrap: wrap; gap: 12px; align-items: center;">
     <h2>📂 Выберите исходники</h2>
     <div class="segmented-control">
+       <label class="segment" title="Загрузить ZIP архив (сохраняет структуру папок)">
+         <input type="radio" name="upload-mode" value="zip" checked>
+         <span>📦 ZIP</span>
+       </label>
        <label class="segment" title="Загрузить папку целиком">
-         <input type="radio" name="upload-mode" value="folder" checked>
+         <input type="radio" name="upload-mode" value="folder">
          <span>📁 Папки</span>
        </label>
        <label class="segment" title="Выбрать конкретные файлы">
@@ -442,19 +446,27 @@
 
   <div class="drop-zones">
     <div class="drop-zone" id="en-zone">
-      <input type="file" id="en-input" webkitdirectory multiple accept=".yml">
+      <input type="file" id="en-input" accept=".zip">
+      <input type="file" id="en-input-folder" webkitdirectory multiple accept=".yml" style="display:none;">
+      <input type="file" id="en-input-file" multiple accept=".yml" style="display:none;">
       <div class="icon">🇬🇧</div>
       <div class="label">Оригинал (EN)</div>
-      <div class="sublabel" id="en-sublabel">Папка с английскими файлами</div>
+      <div class="sublabel" id="en-sublabel">ZIP архив (сохранит структуру папок)</div>
       <div class="file-count" id="en-count"></div>
     </div>
     <div class="drop-zone" id="ru-zone">
-      <input type="file" id="ru-input" webkitdirectory multiple accept=".yml">
+      <input type="file" id="ru-input" accept=".zip">
+      <input type="file" id="ru-input-folder" webkitdirectory multiple accept=".yml" style="display:none;">
+      <input type="file" id="ru-input-file" multiple accept=".yml" style="display:none;">
       <div class="icon">🇷🇺</div>
       <div class="label">Перевод (RU) <span style="color:var(--muted);font-weight:400;font-size:12px">— необязательно</span></div>
-      <div class="sublabel" id="ru-sublabel">Папка с русскими файлами. Если пусто — создастся с нуля</div>
+      <div class="sublabel" id="ru-sublabel">ZIP архив (сохранит структуру папок)</div>
       <div class="file-count" id="ru-count"></div>
     </div>
+  </div>
+  
+  <div id="folder-warning" style="display:none; margin-top: 12px; padding: 10px 14px; background: rgba(210,153,34,0.12); border: 1px solid rgba(210,153,34,0.4); border-radius: 8px; font-size: 12px; color: var(--yellow);">
+    ⚠️ <strong>Внимание:</strong> При загрузке папки структура вложенности не сохранится — все файлы будут в корне архива.
   </div>
 </div>
 
@@ -482,9 +494,16 @@
       </select>
     </div>
     
-    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-      <label for="api-key-input" style="font-weight: 500; font-size: 14px; white-space: nowrap; width: 180px; color: var(--muted);">🔑 API Ключ (опционально):</label>
+    <div id="api-key-block" style="display: none; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <label for="api-key-input" style="font-weight: 500; font-size: 14px; white-space: nowrap; width: 180px;">🔑 API Ключ:</label>
       <input type="password" id="api-key-input" placeholder="Ключ от Google AI Studio (для Gemini)" style="flex: 1; min-width: 200px; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; outline: none; font-size: 14px; font-family: inherit;">
+    </div>
+    
+    <div id="include-unchanged-block" style="align-items: center; gap: 12px; flex-wrap: wrap;">
+      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+        <input type="checkbox" id="include-unchanged" style="width: 16px; height: 16px; accent-color: var(--accent);">
+        <span style="font-size: 14px; color: var(--text);">Включить неизменённые файлы в архив</span>
+      </label>
     </div>
   </div>
 </div>
@@ -500,6 +519,15 @@
     <button class="btn" id="quick-merge-btn" disabled style="height: 56px; font-size: 16px; background: rgba(56, 139, 253, 0.1); border: 1px solid rgba(56, 139, 253, 0.4); color: #58a6ff;">
       <span>⚡ Быстрое слияние</span>
     </button>
+    <style>
+      #quick-merge-btn:disabled {
+        background: #21262d !important;
+        border-color: var(--border) !important;
+        color: var(--muted) !important;
+        cursor: not-allowed;
+        box-shadow: none !important;
+      }
+    </style>
   </div>
   
   <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--border);">
@@ -527,7 +555,15 @@
   <div class="progress-bar-bg">
     <div class="progress-bar-fill" id="progress-fill"></div>
   </div>
-  
+  <div id="key-progress-section" style="display:none; margin-top: 12px;">
+    <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px;">
+      <span>Ключи:</span>
+      <span id="key-progress-text">0/0</span>
+    </div>
+    <div class="progress-bar-bg" style="height: 4px;">
+      <div class="progress-bar-fill" id="key-progress-fill" style="height: 4px; background: linear-gradient(90deg, var(--green), #2ea043);"></div>
+    </div>
+  </div>
   <div style="margin-top: 16px; padding: 12px; background: #010409; border: 1px solid var(--border); border-radius: 8px;">
     <div style="font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; font-weight: 600;">Текущая операция:</div>
     <div class="current-action" id="current-action" style="font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 13px; color: var(--text);">Ожидание начала...</div>
@@ -570,33 +606,84 @@
 </div>
 
 <script>
-  let enFiles = [], ruFiles = [], currentJobId = null, downloadReady = false;
+  let enFiles = [], ruFiles = [], enZip = null, ruZip = null, currentJobId = null, downloadReady = false;
 
   const enInput = document.getElementById('en-input');
   const ruInput = document.getElementById('ru-input');
+  const enInputFolder = document.getElementById('en-input-folder');
+  const ruInputFolder = document.getElementById('ru-input-folder');
+  const enInputFile = document.getElementById('en-input-file');
+  const ruInputFile = document.getElementById('ru-input-file');
   const runBtn = document.getElementById('run-btn');
+  const folderWarning = document.getElementById('folder-warning');
 
   const quickMergeBtn = document.getElementById('quick-merge-btn');
+  const engineSelect = document.getElementById('engine-select');
+  const apiKeyBlock = document.getElementById('api-key-block');
+  const includeUnchangedBlock = document.getElementById('include-unchanged-block');
 
   function updateRunBtn() {
-    const hasEn = enFiles.length > 0;
+    const hasEn = enFiles.length > 0 || enZip !== null;
     runBtn.disabled = !hasEn;
     quickMergeBtn.disabled = !hasEn;
   }
 
+  function updateOptionalOptions() {
+    const isFileMode = document.querySelector('input[name="upload-mode"]:checked')?.value === 'file';
+    const isGemini = engineSelect.value === 'gemini';
+    
+    apiKeyBlock.style.display = isGemini ? 'flex' : 'none';
+    includeUnchangedBlock.style.display = isFileMode ? 'none' : 'flex';
+  }
+
+  engineSelect.addEventListener('change', updateOptionalOptions);
+
+  function updateZone(zoneId, inputId, sublabelId, countId, count, sublabel) {
+    const zone = document.getElementById(zoneId);
+    zone.classList.toggle('has-files', count > 0);
+    document.getElementById(countId).textContent = count > 0 ? count : '';
+    document.getElementById(sublabelId).textContent = sublabel;
+  }
+
   enInput.addEventListener('change', () => {
-    enFiles = Array.from(enInput.files).filter(f => f.name.endsWith('.yml'));
-    const zone = document.getElementById('en-zone');
-    zone.classList.toggle('has-files', enFiles.length > 0);
-    document.getElementById('en-count').textContent = enFiles.length > 0 ? `${enFiles.length} файлов выбрано` : '';
+    enZip = enInput.files.length > 0 ? enInput.files[0] : null;
+    enFiles = [];
+    updateZone('en-zone', 'en-input', 'en-sublabel', 'en-count', enZip ? 1 : 0, enZip ? `ZIP: ${enZip.name}` : 'ZIP архив (сохранит структуру папок)');
     updateRunBtn();
   });
 
+  enInputFolder.addEventListener('change', () => {
+    enFiles = Array.from(enInputFolder.files).filter(f => f.name.endsWith('.yml'));
+    enZip = null;
+    updateZone('en-zone', 'en-input-folder', 'en-sublabel', 'en-count', enFiles.length, 'Папка с английскими файлами');
+    updateRunBtn();
+    updateOptionalOptions();
+  });
+
+  enInputFile.addEventListener('change', () => {
+    enFiles = Array.from(enInputFile.files).filter(f => f.name.endsWith('.yml'));
+    enZip = null;
+    updateZone('en-zone', 'en-input-file', 'en-sublabel', 'en-count', enFiles.length, 'Файлы');
+    updateRunBtn();
+    updateOptionalOptions();
+  });
+
   ruInput.addEventListener('change', () => {
-    ruFiles = Array.from(ruInput.files).filter(f => f.name.endsWith('.yml'));
-    const zone = document.getElementById('ru-zone');
-    zone.classList.toggle('has-files', ruFiles.length > 0);
-    document.getElementById('ru-count').textContent = ruFiles.length > 0 ? `${ruFiles.length} файлов выбрано` : '';
+    ruZip = ruInput.files.length > 0 ? ruInput.files[0] : null;
+    ruFiles = [];
+    updateZone('ru-zone', 'ru-input', 'ru-sublabel', 'ru-count', ruZip ? 1 : 0, ruZip ? `ZIP: ${ruZip.name}` : 'ZIP архив (сохранит структуру папок)');
+  });
+
+  ruInputFolder.addEventListener('change', () => {
+    ruFiles = Array.from(ruInputFolder.files).filter(f => f.name.endsWith('.yml'));
+    ruZip = null;
+    updateZone('ru-zone', 'ru-input-folder', 'ru-sublabel', 'ru-count', ruFiles.length, 'Папка с русскими файлами');
+  });
+
+  ruInputFile.addEventListener('change', () => {
+    ruFiles = Array.from(ruInputFile.files).filter(f => f.name.endsWith('.yml'));
+    ruZip = null;
+    updateZone('ru-zone', 'ru-input-file', 'ru-sublabel', 'ru-count', ruFiles.length, 'Файлы');
   });
 
   function uid() {
@@ -625,13 +712,19 @@
 
   function show(id) { document.getElementById(id).style.display = 'block'; }
 
-  async function runMerge() {
+  async function runMerge(isQuick = false) {
     runBtn.disabled = true;
-    document.getElementById('btn-icon').outerHTML = '<span class="spinner"></span>';
-    document.getElementById('btn-text').textContent = 'Обработка...';
+    quickMergeBtn.disabled = true;
+    if (isQuick) {
+      quickMergeBtn.innerHTML = '<span class="spinner"></span><span>Обработка...</span>';
+    } else {
+      document.getElementById('btn-icon').outerHTML = '<span class="spinner"></span>';
+      document.getElementById('btn-text').textContent = 'Перевод...';
+    }
 
     document.getElementById('summary-section').style.display = 'none';
     document.getElementById('files-list').innerHTML = '';
+    document.getElementById('key-progress-section').style.display = 'none';
 
     const jobId = uid();
     currentJobId = jobId;
@@ -644,12 +737,23 @@
     fd.append('jobId', jobId);
     fd.append('engine', document.getElementById('engine-select').value);
     fd.append('apiKey', document.getElementById('api-key-input').value.trim());
+    fd.append('includeUnchanged', document.getElementById('include-unchanged').checked ? 'true' : 'false');
 
-    for (const f of enFiles) {
-      fd.append('en', f, f.webkitRelativePath || f.name);
+    // Send ZIP files if available, otherwise send regular files
+    if (enZip) {
+      fd.append('en_zip', enZip, enZip.name);
+    } else {
+      for (const f of enFiles) {
+        fd.append('en', f, f.webkitRelativePath || f.name);
+      }
     }
-    for (const f of ruFiles) {
-      fd.append('ru', f, f.webkitRelativePath || f.name);
+    
+    if (ruZip) {
+      fd.append('ru_zip', ruZip, ruZip.name);
+    } else {
+      for (const f of ruFiles) {
+        fd.append('ru', f, f.webkitRelativePath || f.name);
+      }
     }
     
     // Send translation cache from localStorage
@@ -673,9 +777,18 @@
         const pct = (done / total) * 100;
         const label = `Файл ${done} / ${total}`;
         const icon = msg.isNew ? '✨' : '📝';
-        document.getElementById('current-file-name').textContent = `${icon} ${msg.file}`;
+        const keysInfo = msg.totalKeys > 0 ? ` (${msg.processedKeys}/${msg.totalKeys})` : '';
+        document.getElementById('current-file-name').textContent = `${icon} ${msg.file}${keysInfo}`;
         setProgress(pct, label, msg.isNew ? 'Создаётся новый файл...' : 'Проверка ключей...');
-        addLog(`${icon} ${msg.file}`, msg.isNew ? 'log-new' : 'log-info');
+        addLog(`${icon} ${msg.file}${keysInfo}`, msg.isNew ? 'log-new' : 'log-info');
+        
+        if (msg.totalKeys > 0) {
+          document.getElementById('key-progress-section').style.display = 'block';
+          document.getElementById('key-progress-text').textContent = `0 / ${msg.totalKeys}`;
+          document.getElementById('key-progress-fill').style.width = '0%';
+        } else {
+          document.getElementById('key-progress-section').style.display = 'none';
+        }
       }
 
       if (msg.type === 'file_done') {
@@ -684,17 +797,26 @@
         } else {
           addLog(`   • без изменений`, 'log-info');
         }
+        document.getElementById('key-progress-section').style.display = 'none';
       }
 
       if (msg.type === 'key') {
+        if (msg.totalKeys > 0 && msg.processedKeys > 0) {
+          const keyPct = Math.round((msg.processedKeys / msg.totalKeys) * 100);
+          const label = `Файл ${done} / ${total}`;
+          setProgress((done - 1 + keyPct / 100) / total * 100, label, `${msg.processedKeys}/${msg.totalKeys} ключей`);
+          document.getElementById('key-progress-text').textContent = `${msg.processedKeys} / ${msg.totalKeys}`;
+          document.getElementById('key-progress-fill').style.width = keyPct + '%';
+        }
+        
         if (msg.status === 'ok') {
           const eng = msg.engine && msg.engine !== 'google' ? ` <span style="color:var(--muted)">[${msg.engine}]</span>` : '';
-          document.getElementById('current-action').innerHTML = `<span style="color:var(--green)">✔ Готово:</span> ${msg.key}${eng}`;
+          document.getElementById('current-action').innerHTML = `<span style="color:var(--green)">✔ ${msg.processedKeys}/${msg.totalKeys}:</span> ${msg.key}${eng}`;
         } else if (msg.status === 'trying') {
           if (msg.engine === 'start') {
-            document.getElementById('current-action').innerHTML = `<span style="color:var(--accent)">• Анализ ключа:</span> ${msg.key}`;
+            document.getElementById('current-action').innerHTML = `<span style="color:var(--accent)">• ${msg.processedKeys}/${msg.totalKeys} анализ:</span> ${msg.key}`;
           } else {
-            document.getElementById('current-action').innerHTML = `<span style="color:var(--yellow)"><span class="spinner" style="width:10px;height:10px;border-width:2px;margin-right:6px"></span> Перевод:</span> ${msg.key} <span style="color:var(--muted)">[проба: ${msg.engine}...]</span>`;
+            document.getElementById('current-action').innerHTML = `<span style="color:var(--yellow)"><span class="spinner" style="width:10px;height:10px;border-width:2px;margin-right:6px"></span> ${msg.processedKeys}/${msg.totalKeys}:</span> ${msg.key} <span style="color:var(--muted)">[${msg.engine}...]</span>`;
           }
         } else if (msg.status === 'skip') {
           document.getElementById('current-action').innerHTML = `<span style="color:var(--muted)">• Пропуск (уже есть):</span> ${msg.key}`;
@@ -703,7 +825,8 @@
           addLog(`   ⚠️ [${msg.key}] провал: ${msg.engine}`, 'log-fail');
         } else {
           const reason = msg.engine || 'ошибка';
-          document.getElementById('current-action').innerHTML = `<span style="color:var(--red)">✘ Ошибка:</span> ${msg.key} <span style="color:var(--muted)">[${reason}]</span>`;
+          const keyInfo = msg.totalKeys > 0 ? `${msg.processedKeys}/${msg.totalKeys}` : '';
+          document.getElementById('current-action').innerHTML = `<span style="color:var(--red)">✘ ${keyInfo}:</span> ${msg.key} <span style="color:var(--muted)">[${reason}]</span>`;
           addLog(`   ❌ ${msg.key}: все движки отказали. Последний лог: ${reason}`, 'log-fail');
         }
       }
@@ -786,19 +909,20 @@
 
     const dlContainer = document.getElementById('downloads-container');
     dlContainer.innerHTML = '';
-    const count = summary.details.length;
+    const totalInArchive = summary.filesInArchive || 0;
+    const changedCount = summary.details.length;
     
-    if (count === 1) {
+    if (changedCount === 1) {
        const file = summary.details[0].file;
        dlContainer.innerHTML = `<button class="btn btn-download" onclick="window.location.href='/download-file/${jobId}?path=${encodeURIComponent(file)}'">⬇️ &nbsp;Скачать ${file.split('/').pop()}</button>`;
-    } else if (count > 1 && count <= 6) {
+    } else if (changedCount > 1 && changedCount <= 6) {
        for (const d of summary.details) {
          const basename = d.file.split('/').pop();
          dlContainer.innerHTML += `<button class="btn" style="background:var(--surface2); border:1px solid var(--border); color:var(--text); font-weight:500; padding:10px;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'" onclick="window.location.href='/download-file/${jobId}?path=${encodeURIComponent(d.file)}'">📄 &nbsp;Скачать ${basename}</button>`;
        }
-       dlContainer.innerHTML += `<button class="btn btn-download" style="margin-top:8px" onclick="window.location.href='/download/${jobId}'">📦 &nbsp;Скачать ZIP архив (все ${count})</button>`;
-    } else if (count > 6) {
-       dlContainer.innerHTML = `<button class="btn btn-download" onclick="window.location.href='/download/${jobId}'">📦 &nbsp;Скачать ZIP архив (${count} файлов)</button>`;
+       dlContainer.innerHTML += `<button class="btn btn-download" style="margin-top:8px" onclick="window.location.href='/download/${jobId}'">📦 &nbsp;Скачать ZIP (${totalInArchive} файлов)</button>`;
+    } else {
+       dlContainer.innerHTML = `<button class="btn btn-download" onclick="window.location.href='/download/${jobId}'">📦 &nbsp;Скачать ZIP (${totalInArchive} файлов)</button>`;
     }
 
     show('summary-section');
@@ -806,22 +930,41 @@
 
   document.querySelectorAll('input[name="upload-mode"]').forEach(r => {
     r.addEventListener('change', (e) => {
-      const isFolder = e.target.value === 'folder';
-      if (isFolder) {
-        enInput.setAttribute('webkitdirectory', '');
-        enInput.setAttribute('directory', '');
-        ruInput.setAttribute('webkitdirectory', '');
-        ruInput.setAttribute('directory', '');
+      const mode = e.target.value;
+      const folderWarning = document.getElementById('folder-warning');
+      
+      if (mode === 'zip') {
+        enInput.style.display = 'block';
+        enInputFolder.style.display = 'none';
+        enInputFile.style.display = 'none';
+        ruInput.style.display = 'block';
+        ruInputFolder.style.display = 'none';
+        ruInputFile.style.display = 'none';
+        folderWarning.style.display = 'none';
+        document.getElementById('en-sublabel').textContent = 'ZIP архив (сохранит структуру папок)';
+        document.getElementById('ru-sublabel').textContent = 'ZIP архив (сохранит структуру папок)';
+      } else if (mode === 'folder') {
+        enInput.style.display = 'none';
+        enInputFolder.style.display = 'block';
+        enInputFile.style.display = 'none';
+        ruInput.style.display = 'none';
+        ruInputFolder.style.display = 'block';
+        ruInputFile.style.display = 'none';
+        folderWarning.style.display = 'block';
         document.getElementById('en-sublabel').textContent = 'Папка с английскими файлами';
         document.getElementById('ru-sublabel').textContent = 'Папка с русскими файлами. Если пусто — создастся с нуля';
       } else {
-        enInput.removeAttribute('webkitdirectory');
-        enInput.removeAttribute('directory');
-        ruInput.removeAttribute('webkitdirectory');
-        ruInput.removeAttribute('directory');
-        document.getElementById('en-sublabel').textContent = 'Конкретные английские файлы (.yml)';
-        document.getElementById('ru-sublabel').textContent = 'Конкретные файлы перевода. Если пусто — создастся с нуля';
+        enInput.style.display = 'none';
+        enInputFolder.style.display = 'none';
+        enInputFile.style.display = 'block';
+        ruInput.style.display = 'none';
+        ruInputFolder.style.display = 'none';
+        ruInputFile.style.display = 'block';
+        folderWarning.style.display = 'none';
+        document.getElementById('en-sublabel').textContent = 'Конкретные файлы (.yml)';
+        document.getElementById('ru-sublabel').textContent = 'Конкретные файлы перевода';
       }
+      updateOptionalOptions();
       doReset();
     });
   });
@@ -829,17 +972,27 @@
   function resetBtn() {
     const btnIcon = document.querySelector('#run-btn span.spinner') || document.getElementById('btn-icon');
     runBtn.innerHTML = '<span id="btn-icon">🚀</span><span id="btn-text">Запустить слияние</span>';
-    runBtn.disabled = enFiles.length === 0;
+    runBtn.disabled = enFiles.length === 0 && enZip === null;
+    
+    const quickBtnIcon = quickMergeBtn.querySelector('span.spinner');
+    if (quickBtnIcon) {
+      quickMergeBtn.innerHTML = '<span>⚡ Быстрое слияние</span>';
+    }
+    quickMergeBtn.disabled = enFiles.length === 0 && enZip === null;
   }
 
   function doReset() {
     enFiles = []; ruFiles = [];
+    enZip = null; ruZip = null;
     enInput.value = ''; ruInput.value = '';
+    enInputFolder.value = ''; ruInputFolder.value = '';
+    enInputFile.value = ''; ruInputFile.value = '';
     document.getElementById('en-zone').classList.remove('has-files');
     document.getElementById('ru-zone').classList.remove('has-files');
     document.getElementById('en-count').textContent = '';
     document.getElementById('ru-count').textContent = '';
     document.getElementById('progress-section').style.display = 'none';
+    document.getElementById('key-progress-section').style.display = 'none';
     document.getElementById('log-section').style.display = 'none';
     document.getElementById('summary-section').style.display = 'none';
     document.getElementById('log-box').innerHTML = '';
@@ -851,12 +1004,12 @@
     resetBtn();
   }
 
-  document.getElementById('run-btn').addEventListener('click', runMerge);
+  document.getElementById('run-btn').addEventListener('click', () => runMerge(false));
   document.getElementById('quick-merge-btn').addEventListener('click', () => {
     const sel = document.getElementById('engine-select');
     const prev = sel.value;
     sel.value = 'copy';
-    runMerge().finally(() => { sel.value = prev; });
+    runMerge(true).finally(() => { sel.value = prev; });
   });
   document.getElementById('global-reset-btn').addEventListener('click', doReset);
   document.getElementById('reset-btn').addEventListener('click', doReset);
@@ -869,6 +1022,17 @@
   apiKeyInput.addEventListener('change', () => {
       localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
   });
+
+  // Initialize ZIP mode on page load
+  enInput.style.display = 'block';
+  enInputFolder.style.display = 'none';
+  enInputFile.style.display = 'none';
+  document.getElementById('key-progress-section').style.display = 'none';
+  ruInput.style.display = 'block';
+  ruInputFolder.style.display = 'none';
+  ruInputFile.style.display = 'none';
+  document.getElementById('folder-warning').style.display = 'none';
+  updateOptionalOptions();
 
   document.getElementById('clear-cache-btn').addEventListener('click', () => {
     if (!confirm('В кэше браузера лежат все успешно переведённые строки с прошлых запусков.\nВы точно хотите его удалить?')) return;

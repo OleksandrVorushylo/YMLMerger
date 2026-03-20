@@ -1,8 +1,9 @@
 const express = require('express');
 const multer = require('multer');
 const archiver = require('archiver');
+const AdmZip = require('adm-zip');
 const path = require('path');
-const { mergeContents, createRuFromEn } = require('./merger-core');
+const { mergeContents, createRuFromEn, parseKeys } = require('./merger-core');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -29,27 +30,69 @@ function sendEvent(jobId, data) {
     }
 }
 
+function extractZipFiles(buffer) {
+    const zip = new AdmZip(buffer);
+    const entries = zip.getEntries();
+    const fileMap = new Map();
+    
+    for (const entry of entries) {
+        if (entry.isDirectory || !entry.entryName.endsWith('.yml')) continue;
+        const normalizedPath = entry.entryName.replace(/\\/g, '/');
+        fileMap.set(normalizedPath, entry.getData());
+    }
+    
+    return fileMap;
+}
+
 app.post('/merge', upload.fields([
     { name: 'en', maxCount: 1000 },
-    { name: 'ru', maxCount: 1000 }
+    { name: 'ru', maxCount: 1000 },
+    { name: 'en_zip', maxCount: 1 },
+    { name: 'ru_zip', maxCount: 1 }
 ]), async (req, res) => {
     const jobId = req.body.jobId;
     const selectedEngine = req.body.engine || 'auto';
     const apiKey = req.body.apiKey || '';
+    const includeUnchanged = req.body.includeUnchanged === 'true';
     if (!jobId) return res.status(400).json({ error: 'Missing jobId' });
 
     const enFiles = req.files['en'] || [];
     const ruFiles = req.files['ru'] || [];
+    const enZipFiles = req.files['en_zip'] || [];
+    const ruZipFiles = req.files['ru_zip'] || [];
 
     // Build maps: relativePath -> buffer
     const enMap = new Map();
-    for (const f of enFiles) {
-        enMap.set(f.originalname, f.buffer);
+    const ruMap = new Map();
+
+    // Handle ZIP files (priority - preserves folder structure)
+    if (enZipFiles.length > 0) {
+        console.log('[ZIP] Extracting EN ZIP with structure');
+        const zipMap = extractZipFiles(enZipFiles[0].buffer);
+        for (const [filePath, buffer] of zipMap) {
+            enMap.set(filePath, buffer);
+        }
+        console.log('[ZIP] EN ZIP extracted:', zipMap.size, 'files');
+    } else {
+        // Handle regular folder upload (no structure preservation)
+        for (const f of enFiles) {
+            const relPath = (f.webkitRelativePath || f.originalname).replace(/\\/g, '/');
+            enMap.set(relPath, f.buffer);
+        }
     }
 
-    const ruMap = new Map();
-    for (const f of ruFiles) {
-        ruMap.set(f.originalname, f.buffer);
+    if (ruZipFiles.length > 0) {
+        console.log('[ZIP] Extracting RU ZIP with structure');
+        const zipMap = extractZipFiles(ruZipFiles[0].buffer);
+        for (const [filePath, buffer] of zipMap) {
+            ruMap.set(filePath, buffer);
+        }
+        console.log('[ZIP] RU ZIP extracted:', zipMap.size, 'files');
+    } else {
+        for (const f of ruFiles) {
+            const relPath = (f.webkitRelativePath || f.originalname).replace(/\\/g, '/');
+            ruMap.set(relPath, f.buffer);
+        }
     }
 
     // Collect all EN files (using their relative paths as keys)
@@ -98,13 +141,35 @@ app.post('/merge', upload.fields([
         }
 
         const isNew = ruContent === null;
-        sendEvent(jobId, { type: 'file_start', file: ruBasename, index: fileIndex, total: totalFiles, isNew });
+        
+        const enItems = parseKeys(enContent);
+        const enKeys = new Set(enItems.filter(item => item.type === 'key').map(i => i.key));
+        const ruItems = ruContent ? parseKeys(ruContent) : [];
+        const ruKeys = new Set(ruItems.filter(item => item.type === 'key').map(i => i.key));
+        
+        let totalKeys;
+        if (isNew) {
+            totalKeys = enKeys.size;
+        } else {
+            totalKeys = [...enKeys].filter(k => !ruKeys.has(k)).length;
+        }
+        let processedKeys = 0;
+        const keyProgress = new Map();
+        
+        sendEvent(jobId, { type: 'file_start', file: ruBasename, index: fileIndex, total: totalFiles, isNew, totalKeys, processedKeys: 0 });
 
         let addedCount = 0;
         let content = '';
 
         const onKey = (key, status, engine) => {
-            sendEvent(jobId, { type: 'key', key, status, engine });
+            if (!keyProgress.has(key)) {
+                keyProgress.set(key, 1);
+                processedKeys++;
+            } else {
+                keyProgress.set(key, keyProgress.get(key) + 1);
+            }
+            const displayKeys = Math.min(processedKeys, totalKeys);
+            sendEvent(jobId, { type: 'key', key, status, engine, processedKeys: displayKeys, totalKeys });
         };
 
         try {
@@ -125,8 +190,33 @@ app.post('/merge', upload.fields([
             continue;
         }
 
-        results.push({ relativePath: ruRelPath, content, addedCount, isNew });
+        const finalPath = isNew ? ruRelPath : ruUsedPath;
+        results.push({ relativePath: finalPath, content, addedCount, isNew });
         sendEvent(jobId, { type: 'file_done', file: ruBasename, addedCount, isNew });
+    }
+
+    // Include unchanged files if option is enabled
+    console.log(`[DEBUG] includeUnchanged: ${includeUnchanged}, ruMap.size: ${ruMap.size}, results.length: ${results.length}`);
+    
+    if (includeUnchanged && ruMap.size > 0) {
+        const processedPaths = new Set(results.map(r => r.relativePath.toLowerCase()));
+        
+        let addedCount = 0;
+        for (const [ruPath, ruBuffer] of ruMap) {
+            const ruPathLower = ruPath.toLowerCase();
+            if (!processedPaths.has(ruPathLower)) {
+                // This RU file wasn't processed - add it unchanged
+                results.push({ 
+                    relativePath: ruPath, 
+                    content: ruBuffer.toString('utf8'), 
+                    addedCount: 0, 
+                    isNew: false,
+                    unchanged: true 
+                });
+                addedCount++;
+            }
+        }
+        console.log(`[ZIP] Added ${addedCount} unchanged files (total: ${results.length})`);
     }
 
     // Build ZIP
@@ -158,6 +248,7 @@ app.post('/merge', upload.fields([
     const summary = {
         filesProcessed: results.length,
         filesChanged: changedFiles.length,
+        filesInArchive: results.length,
         keysAdded: totalAdded,
         details: changedFiles.map(r => ({
             file: r.relativePath,
