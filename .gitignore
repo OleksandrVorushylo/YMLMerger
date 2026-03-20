@@ -1,0 +1,78 @@
+# === IDEs ===
+.idea/
+*.iml
+*.ipr
+*.iws
+.idea/workspace.xml
+.idea/shelf/
+.idea/dataSources/
+.idea/dataSources.local/
+
+.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+.atom/
+.atom/*.bundle.*
+
+.sublim*
+*.sublime-*
+
+.settings/
+.project
+.classpath
+
+# === Node.js ===
+node_modules/
+jspm_packages/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.yarn-integrity
+.eslintcache
+
+# === Logs ===
+logs
+*.log
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# === Coverage ===
+coverage/
+.nyc_output
+lib-cov/
+
+# === Build artifacts ===
+build/Release
+*.tgz
+.next/
+
+# === Environment ===
+.env
+.env.test
+.env.local
+
+# === Grunt/Bower ===
+.grunt
+bower_components/
+.lock-wscript
+
+# === REPL history ===
+.node_repl_history
+
+# === Project specific ===
+en/
+ru/
+/tmp/
+
+# === OS ===
+.DS_Store
+Thumbs.db
+Thumbs.db:encryptable
+
+AGENTS.md

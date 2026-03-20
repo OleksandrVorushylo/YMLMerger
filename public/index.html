@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YML Merger — HoI4 Localization Tool</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2128;
+    --border: #30363d;
+    --accent: #388bfd;
+    --accent-glow: rgba(56,139,253,0.18);
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --radius: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 36px;
+  }
+
+  header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #388bfd, #58a6ff, #79c0ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -0.5px;
+  }
+
+  header p {
+    color: var(--muted);
+    margin-top: 6px;
+    font-size: 14px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    width: 100%;
+    max-width: 720px;
+    margin-bottom: 20px;
+    transition: border-color 0.2s;
+  }
+
+  .card:hover { border-color: #3d444d; }
+
+  .card h2 {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 16px;
+  }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .card-header h2 { margin-bottom: 0; }
+
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn-ghost:hover { border-color: var(--red); color: var(--red); background: rgba(248,81,73,0.08); }
+
+  .current-file {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 6px 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 8px;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .current-file .file-label { color: var(--muted); font-weight: 400; font-size: 11px; flex-shrink: 0; }
+
+  .drop-zones {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 180px;
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  .drop-zone.has-files {
+    border-color: var(--green);
+    border-style: solid;
+    background: rgba(63,185,80,0.07);
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .drop-zone .icon {
+    font-size: 28px;
+    margin-bottom: 8px;
+  }
+
+  .drop-zone .label {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+
+  .drop-zone .sublabel {
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .drop-zone .file-count {
+    font-size: 12px;
+    color: var(--green);
+    margin-top: 8px;
+    font-weight: 500;
+  }
+
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+    transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+    box-shadow: 0 0 0 0 var(--accent-glow);
+  }
+
+  .btn:hover:not(:disabled) {
+    background: #1f6feb;
+    box-shadow: 0 0 20px var(--accent-glow);
+    transform: translateY(-1px);
+  }
+
+  .btn:active:not(:disabled) { transform: translateY(0); }
+
+  .btn:disabled {
+    background: #21262d;
+    color: var(--muted);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  /* Segmented Control */
+  .segmented-control {
+    display: inline-flex;
+    background: #010409;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .segment {
+    position: relative;
+    cursor: pointer;
+  }
+  .segment input { display: none; }
+  .segment span {
+    display: block;
+    padding: 6px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    border-radius: 6px;
+    transition: all 0.2s ease;
+  }
+  .segment input:checked + span {
+    background: var(--surface2);
+    color: var(--text);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    border: 1px solid #30363d;
+  }
+  .segment input:not(:checked):hover + span {
+    color: #c9d1d9;
+    background: rgba(255,255,255,0.03);
+  }
+
+  /* Progress */
+  #progress-section { display: none; }
+
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+
+  .progress-title { font-weight: 600; }
+  .progress-pct { color: var(--accent); font-weight: 700; font-size: 16px; }
+
+  .progress-bar-bg {
+    height: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent), #58a6ff);
+    transition: width 0.4s ease;
+    width: 0%;
+    box-shadow: 0 0 8px rgba(56,139,253,0.5);
+  }
+
+  .current-action {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 18px;
+  }
+
+  /* Log */
+  #log-section { display: none; }
+
+  .log-box {
+    background: #010409;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 12px;
+    max-height: 200px;
+    overflow-y: auto;
+    line-height: 1.6;
+  }
+
+  .log-box::-webkit-scrollbar { width: 6px; }
+  .log-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .log-entry { display: flex; gap: 8px; align-items: baseline; }
+  .log-ok { color: var(--green); }
+  .log-fail { color: var(--red); }
+  .log-info { color: var(--accent); }
+  .log-new { color: var(--yellow); }
+
+  /* Summary */
+  #summary-section { display: none; }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .stat-number {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  .files-list {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+    margin-bottom: 16px;
+  }
+
+  .files-list::-webkit-scrollbar { width: 6px; }
+  .files-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .file-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    gap: 12px;
+  }
+
+  .file-item:last-child { border-bottom: none; }
+  .file-name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-badge {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+  }
+  .badge-keys { background: rgba(56,139,253,0.15); color: var(--accent); }
+  .badge-new { background: rgba(210,153,34,0.15); color: var(--yellow); }
+
+  .btn-download {
+    background: var(--green);
+    box-shadow: 0 0 0 0 rgba(63,185,80,0.3);
+  }
+  .btn-download:hover:not(:disabled) {
+    background: #2ea043;
+    box-shadow: 0 0 20px rgba(63,185,80,0.3);
+  }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 500px) {
+    .drop-zones { grid-template-columns: 1fr; }
+    .summary-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚔️ YML Merger</h1>
+  <p>HoI4 — Инструмент слияния локализации</p>
+</header>
+
+<!-- Upload -->
+<div class="card">
+  <div class="card-header" style="flex-wrap: wrap; gap: 12px; align-items: center;">
+    <h2>📂 Выберите исходники</h2>
+    <div class="segmented-control">
+       <label class="segment" title="Загрузить папку целиком">
+         <input type="radio" name="upload-mode" value="folder" checked>
+         <span>📁 Папки</span>
+       </label>
+       <label class="segment" title="Выбрать конкретные файлы">
+         <input type="radio" name="upload-mode" value="file">
+         <span>📄 Файлы</span>
+       </label>
+    </div>
+    <button class="btn-ghost" id="global-reset-btn" title="Сбросить всё" style="margin-left: auto;">✕ Сбросить</button>
+  </div>
+
+  <div class="drop-zones">
+    <div class="drop-zone" id="en-zone">
+      <input type="file" id="en-input" webkitdirectory multiple accept=".yml">
+      <div class="icon">🇬🇧</div>
+      <div class="label">Оригинал (EN)</div>
+      <div class="sublabel" id="en-sublabel">Папка с английскими файлами</div>
+      <div class="file-count" id="en-count"></div>
+    </div>
+    <div class="drop-zone" id="ru-zone">
+      <input type="file" id="ru-input" webkitdirectory multiple accept=".yml">
+      <div class="icon">🇷🇺</div>
+      <div class="label">Перевод (RU) <span style="color:var(--muted);font-weight:400;font-size:12px">— необязательно</span></div>
+      <div class="sublabel" id="ru-sublabel">Папка с русскими файлами. Если пусто — создастся с нуля</div>
+      <div class="file-count" id="ru-count"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Engine Options -->
+<div class="card" style="margin-bottom: 16px;">
+  <div style="display: flex; flex-direction: column; gap: 12px;">
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <label for="engine-select" style="font-weight: 500; font-size: 14px; white-space: nowrap; width: 180px;">⚙️ Выбор переводчика:</label>
+      <select id="engine-select" style="flex: 1; min-width: 200px; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; outline: none; font-size: 14px; font-family: inherit;">
+        <option value="auto" selected>Авто-каскад (перевод)</option>
+        <option value="copy">⚡ Только слияние (без перевода)</option>
+        <option value="gemini">Gemini 1.5 Flash (Требуется ключ)</option>
+        <option value="google">Google Translate</option>
+        <option value="deepl">DeepL (Unofficial)</option>
+        <option value="duckduckgo">DuckDuckGo Translate</option>
+        <option value="simplytranslate">SimplyTranslate</option>
+        <option value="lingva">Lingva Translate</option>
+        <option value="mymemory">MyMemory</option>
+        <option value="libre">LibreTranslate</option>
+        <option value="argos">Argos Translate</option>
+        <option value="tencent">Tencent TranSmart</option>
+        <option value="huggingface">HuggingFace (Helsinki)</option>
+        <option value="apertium">Apertium</option>
+        <option value="yandex">Yandex Translate</option>
+      </select>
+    </div>
+    
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <label for="api-key-input" style="font-weight: 500; font-size: 14px; white-space: nowrap; width: 180px; color: var(--muted);">🔑 API Ключ (опционально):</label>
+      <input type="password" id="api-key-input" placeholder="Ключ от Google AI Studio (для Gemini)" style="flex: 1; min-width: 200px; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; outline: none; font-size: 14px; font-family: inherit;">
+    </div>
+  </div>
+</div>
+
+<!-- Run buttons redesigned for premium look -->
+<div class="card" style="margin-bottom: 24px;">
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+    <button class="btn" id="run-btn" disabled style="height: 56px; font-size: 16px;">
+      <span id="btn-icon" style="font-size: 20px;">🚀</span>
+      <span id="btn-text">Запустить слияние</span>
+    </button>
+    
+    <button class="btn" id="quick-merge-btn" disabled style="height: 56px; font-size: 16px; background: rgba(56, 139, 253, 0.1); border: 1px solid rgba(56, 139, 253, 0.4); color: #58a6ff;">
+      <span>⚡ Быстрое слияние</span>
+    </button>
+  </div>
+  
+  <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--border);">
+    <div style="font-size: 12px; color: var(--muted); max-width: 60%;">
+      <span style="display: block; font-weight: 500; color: var(--text); margin-bottom: 2px;">Подсказка:</span>
+      Быстрое слияние просто копирует новые ключи без перевода. Экономит время и лимиты.
+    </div>
+    <button class="btn btn-ghost" id="clear-cache-btn" style="width: auto; padding: 8px 16px; font-size: 13px; border-color: var(--border); background: transparent;">
+      <span>🧹 Очистить кэш</span>
+    </button>
+  </div>
+</div>
+
+<!-- Progress -->
+<div class="card" id="progress-section">
+  <h2>⏳ Прогресс</h2>
+  <div class="current-file" id="current-file">
+    <span class="file-label">Файл:</span>
+    <span id="current-file-name">—</span>
+  </div>
+  <div class="progress-header">
+    <span class="progress-title" id="progress-label">Подготовка...</span>
+    <span class="progress-pct" id="progress-pct">0%</span>
+  </div>
+  <div class="progress-bar-bg">
+    <div class="progress-bar-fill" id="progress-fill"></div>
+  </div>
+  
+  <div style="margin-top: 16px; padding: 12px; background: #010409; border: 1px solid var(--border); border-radius: 8px;">
+    <div style="font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; font-weight: 600;">Текущая операция:</div>
+    <div class="current-action" id="current-action" style="font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 13px; color: var(--text);">Ожидание начала...</div>
+  </div>
+</div>
+
+<!-- Log -->
+<div class="card" id="log-section">
+  <h2>📋 Лог</h2>
+  <div class="log-box" id="log-box"></div>
+</div>
+
+<!-- Summary -->
+<div class="card" id="summary-section">
+  <h2>✅ Результат</h2>
+  <div class="summary-grid">
+    <div class="stat-card">
+      <div class="stat-number" id="stat-processed">0</div>
+      <div class="stat-label">Файлов обработано</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number" id="stat-changed">0</div>
+      <div class="stat-label">Файлов изменено</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number" id="stat-keys">0</div>
+      <div class="stat-label">Ключей добавлено</div>
+    </div>
+  </div>
+
+  <div class="files-list" id="files-list"></div>
+
+  <div id="downloads-container" style="display:flex; flex-direction:column; gap:8px;"></div>
+
+  <div style="margin-top:12px;">
+    <button class="btn" id="reset-btn" style="background:#21262d; color:var(--text);">
+      🔄 &nbsp;Новое слияние
+    </button>
+  </div>
+</div>
+
+<script>
+  let enFiles = [], ruFiles = [], currentJobId = null, downloadReady = false;
+
+  const enInput = document.getElementById('en-input');
+  const ruInput = document.getElementById('ru-input');
+  const runBtn = document.getElementById('run-btn');
+
+  const quickMergeBtn = document.getElementById('quick-merge-btn');
+
+  function updateRunBtn() {
+    const hasEn = enFiles.length > 0;
+    runBtn.disabled = !hasEn;
+    quickMergeBtn.disabled = !hasEn;
+  }
+
+  enInput.addEventListener('change', () => {
+    enFiles = Array.from(enInput.files).filter(f => f.name.endsWith('.yml'));
+    const zone = document.getElementById('en-zone');
+    zone.classList.toggle('has-files', enFiles.length > 0);
+    document.getElementById('en-count').textContent = enFiles.length > 0 ? `${enFiles.length} файлов выбрано` : '';
+    updateRunBtn();
+  });
+
+  ruInput.addEventListener('change', () => {
+    ruFiles = Array.from(ruInput.files).filter(f => f.name.endsWith('.yml'));
+    const zone = document.getElementById('ru-zone');
+    zone.classList.toggle('has-files', ruFiles.length > 0);
+    document.getElementById('ru-count').textContent = ruFiles.length > 0 ? `${ruFiles.length} файлов выбрано` : '';
+  });
+
+  function uid() {
+    return Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+
+  function addLog(text, cls) {
+    show('log-section'); // show log block only when there's actually a log
+    const box = document.getElementById('log-box');
+    const el = document.createElement('div');
+    el.className = 'log-entry';
+    const span = document.createElement('span');
+    span.className = cls;
+    span.textContent = text;
+    el.appendChild(span);
+    box.appendChild(el);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function setProgress(pct, label, action) {
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-pct').textContent = Math.round(pct) + '%';
+    if (label) document.getElementById('progress-label').textContent = label;
+    if (action) document.getElementById('current-action').textContent = action;
+  }
+
+  function show(id) { document.getElementById(id).style.display = 'block'; }
+
+  async function runMerge() {
+    runBtn.disabled = true;
+    document.getElementById('btn-icon').outerHTML = '<span class="spinner"></span>';
+    document.getElementById('btn-text').textContent = 'Обработка...';
+
+    document.getElementById('summary-section').style.display = 'none';
+    document.getElementById('files-list').innerHTML = '';
+
+    const jobId = uid();
+    currentJobId = jobId;
+
+    show('progress-section');
+    setProgress(0, 'Загрузка файлов...', '');
+
+    // Build FormData
+    const fd = new FormData();
+    fd.append('jobId', jobId);
+    fd.append('engine', document.getElementById('engine-select').value);
+    fd.append('apiKey', document.getElementById('api-key-input').value.trim());
+
+    for (const f of enFiles) {
+      fd.append('en', f, f.webkitRelativePath || f.name);
+    }
+    for (const f of ruFiles) {
+      fd.append('ru', f, f.webkitRelativePath || f.name);
+    }
+    
+    // Send translation cache from localStorage
+    const localCache = localStorage.getItem('yml_translation_cache') || '{}';
+    fd.append('cache', localCache);
+
+    // Subscribe to SSE first
+    const evtSource = new EventSource(`/progress/${jobId}`);
+    let total = 0, done = 0;
+
+    evtSource.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+
+      if (msg.type === 'start') {
+        total = msg.total;
+        setProgress(0, `Обработка 0 / ${total}`, 'Начало...');
+      }
+
+      if (msg.type === 'file_start') {
+        done++;
+        const pct = (done / total) * 100;
+        const label = `Файл ${done} / ${total}`;
+        const icon = msg.isNew ? '✨' : '📝';
+        document.getElementById('current-file-name').textContent = `${icon} ${msg.file}`;
+        setProgress(pct, label, msg.isNew ? 'Создаётся новый файл...' : 'Проверка ключей...');
+        addLog(`${icon} ${msg.file}`, msg.isNew ? 'log-new' : 'log-info');
+      }
+
+      if (msg.type === 'file_done') {
+        if (msg.addedCount > 0) {
+          addLog(`   ✔ +${msg.addedCount} ключей`, 'log-ok');
+        } else {
+          addLog(`   • без изменений`, 'log-info');
+        }
+      }
+
+      if (msg.type === 'key') {
+        if (msg.status === 'ok') {
+          const eng = msg.engine && msg.engine !== 'google' ? ` <span style="color:var(--muted)">[${msg.engine}]</span>` : '';
+          document.getElementById('current-action').innerHTML = `<span style="color:var(--green)">✔ Готово:</span> ${msg.key}${eng}`;
+        } else if (msg.status === 'trying') {
+          if (msg.engine === 'start') {
+            document.getElementById('current-action').innerHTML = `<span style="color:var(--accent)">• Анализ ключа:</span> ${msg.key}`;
+          } else {
+            document.getElementById('current-action').innerHTML = `<span style="color:var(--yellow)"><span class="spinner" style="width:10px;height:10px;border-width:2px;margin-right:6px"></span> Перевод:</span> ${msg.key} <span style="color:var(--muted)">[проба: ${msg.engine}...]</span>`;
+          }
+        } else if (msg.status === 'skip') {
+          document.getElementById('current-action').innerHTML = `<span style="color:var(--muted)">• Пропуск (уже есть):</span> ${msg.key}`;
+        } else if (msg.status === 'intermediate_fail') {
+          // Log intermediate engine failures so the user can see them
+          addLog(`   ⚠️ [${msg.key}] провал: ${msg.engine}`, 'log-fail');
+        } else {
+          const reason = msg.engine || 'ошибка';
+          document.getElementById('current-action').innerHTML = `<span style="color:var(--red)">✘ Ошибка:</span> ${msg.key} <span style="color:var(--muted)">[${reason}]</span>`;
+          addLog(`   ❌ ${msg.key}: все движки отказали. Последний лог: ${reason}`, 'log-fail');
+        }
+      }
+
+      if (msg.type === 'file_error') {
+        addLog(`❌ Ошибка: ${msg.file} — ${msg.error}`, 'log-fail');
+      }
+
+      if (msg.type === 'done') {
+        evtSource.close();
+        
+        // Save new translations to localStorage
+        if (msg.newTranslations && Object.keys(msg.newTranslations).length > 0) {
+            const currentCache = JSON.parse(localStorage.getItem('yml_translation_cache') || '{}');
+            const updatedCache = { ...currentCache, ...msg.newTranslations };
+            localStorage.setItem('yml_translation_cache', JSON.stringify(updatedCache));
+            addLog(`💾 Сохранено ${Object.keys(msg.newTranslations).length} новых переводов в кэш браузера.`, 'log-ok');
+        }
+
+        document.getElementById('current-file-name').textContent = '✅ Завершено';
+        setProgress(100, 'Готово!', '✅ Слияние завершено успешно');
+        showSummary(msg.summary, jobId);
+      }
+    };
+
+    evtSource.onerror = (err) => {
+      evtSource.close();
+      // Only show error if we already got some events (not initial connection)
+      if (total > 0) {
+        addLog('❌ Соединение прервано', 'log-fail');
+        resetBtn();
+      }
+    };
+
+    // Small delay to let SSE connection establish before sending POST
+    await new Promise(resolve => setTimeout(resolve, 300));
+    try {
+      await fetch('/merge', { method: 'POST', body: fd });
+    } catch (err) {
+      addLog('❌ Ошибка сервера: ' + err.message, 'log-fail');
+      evtSource.close();
+      resetBtn();
+    }
+  }
+
+
+  function showSummary(summary, jobId) {
+    resetBtn();
+    downloadReady = true;
+    currentJobId = jobId;
+
+    document.getElementById('stat-processed').textContent = summary.filesProcessed;
+    document.getElementById('stat-changed').textContent = summary.filesChanged;
+    document.getElementById('stat-keys').textContent = summary.keysAdded;
+
+    const list = document.getElementById('files-list');
+    if (summary.details.length === 0) {
+      list.innerHTML = '<div class="file-item"><span style="color:var(--muted)">Нет изменений</span></div>';
+    } else {
+      for (const d of summary.details) {
+        const item = document.createElement('div');
+        item.className = 'file-item';
+        const name = document.createElement('span');
+        name.className = 'file-name';
+        name.textContent = d.file;
+        const badge = document.createElement('span');
+        badge.className = 'file-badge';
+        if (d.isNew) {
+          badge.className += ' badge-new';
+          badge.textContent = 'Новый';
+        } else {
+          badge.className += ' badge-keys';
+          badge.textContent = `+${d.keysAdded} ключей`;
+        }
+        item.appendChild(name);
+        item.appendChild(badge);
+        list.appendChild(item);
+      }
+    }
+
+    const dlContainer = document.getElementById('downloads-container');
+    dlContainer.innerHTML = '';
+    const count = summary.details.length;
+    
+    if (count === 1) {
+       const file = summary.details[0].file;
+       dlContainer.innerHTML = `<button class="btn btn-download" onclick="window.location.href='/download-file/${jobId}?path=${encodeURIComponent(file)}'">⬇️ &nbsp;Скачать ${file.split('/').pop()}</button>`;
+    } else if (count > 1 && count <= 6) {
+       for (const d of summary.details) {
+         const basename = d.file.split('/').pop();
+         dlContainer.innerHTML += `<button class="btn" style="background:var(--surface2); border:1px solid var(--border); color:var(--text); font-weight:500; padding:10px;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'" onclick="window.location.href='/download-file/${jobId}?path=${encodeURIComponent(d.file)}'">📄 &nbsp;Скачать ${basename}</button>`;
+       }
+       dlContainer.innerHTML += `<button class="btn btn-download" style="margin-top:8px" onclick="window.location.href='/download/${jobId}'">📦 &nbsp;Скачать ZIP архив (все ${count})</button>`;
+    } else if (count > 6) {
+       dlContainer.innerHTML = `<button class="btn btn-download" onclick="window.location.href='/download/${jobId}'">📦 &nbsp;Скачать ZIP архив (${count} файлов)</button>`;
+    }
+
+    show('summary-section');
+  }
+
+  document.querySelectorAll('input[name="upload-mode"]').forEach(r => {
+    r.addEventListener('change', (e) => {
+      const isFolder = e.target.value === 'folder';
+      if (isFolder) {
+        enInput.setAttribute('webkitdirectory', '');
+        enInput.setAttribute('directory', '');
+        ruInput.setAttribute('webkitdirectory', '');
+        ruInput.setAttribute('directory', '');
+        document.getElementById('en-sublabel').textContent = 'Папка с английскими файлами';
+        document.getElementById('ru-sublabel').textContent = 'Папка с русскими файлами. Если пусто — создастся с нуля';
+      } else {
+        enInput.removeAttribute('webkitdirectory');
+        enInput.removeAttribute('directory');
+        ruInput.removeAttribute('webkitdirectory');
+        ruInput.removeAttribute('directory');
+        document.getElementById('en-sublabel').textContent = 'Конкретные английские файлы (.yml)';
+        document.getElementById('ru-sublabel').textContent = 'Конкретные файлы перевода. Если пусто — создастся с нуля';
+      }
+      doReset();
+    });
+  });
+
+  function resetBtn() {
+    const btnIcon = document.querySelector('#run-btn span.spinner') || document.getElementById('btn-icon');
+    runBtn.innerHTML = '<span id="btn-icon">🚀</span><span id="btn-text">Запустить слияние</span>';
+    runBtn.disabled = enFiles.length === 0;
+  }
+
+  function doReset() {
+    enFiles = []; ruFiles = [];
+    enInput.value = ''; ruInput.value = '';
+    document.getElementById('en-zone').classList.remove('has-files');
+    document.getElementById('ru-zone').classList.remove('has-files');
+    document.getElementById('en-count').textContent = '';
+    document.getElementById('ru-count').textContent = '';
+    document.getElementById('progress-section').style.display = 'none';
+    document.getElementById('log-section').style.display = 'none';
+    document.getElementById('summary-section').style.display = 'none';
+    document.getElementById('log-box').innerHTML = '';
+    document.getElementById('current-file-name').textContent = '—';
+    document.getElementById('current-action').innerHTML = 'Ожидание начала...';
+    setProgress(0, 'Подготовка...', '');
+    currentJobId = null;
+    downloadReady = false;
+    resetBtn();
+  }
+
+  document.getElementById('run-btn').addEventListener('click', runMerge);
+  document.getElementById('quick-merge-btn').addEventListener('click', () => {
+    const sel = document.getElementById('engine-select');
+    const prev = sel.value;
+    sel.value = 'copy';
+    runMerge().finally(() => { sel.value = prev; });
+  });
+  document.getElementById('global-reset-btn').addEventListener('click', doReset);
+  document.getElementById('reset-btn').addEventListener('click', doReset);
+
+  // Restore API key from localStorage
+  const apiKeyInput = document.getElementById('api-key-input');
+  if (localStorage.getItem('gemini_api_key')) {
+      apiKeyInput.value = localStorage.getItem('gemini_api_key');
+  }
+  apiKeyInput.addEventListener('change', () => {
+      localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
+  });
+
+  document.getElementById('clear-cache-btn').addEventListener('click', () => {
+    if (!confirm('В кэше браузера лежат все успешно переведённые строки с прошлых запусков.\nВы точно хотите его удалить?')) return;
+    const btn = document.getElementById('clear-cache-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span>Очистка...</span>';
+    
+    localStorage.removeItem('yml_translation_cache');
+    addLog('Clarification: 🧹 Кэш переводов в браузере успешно очищен.', 'log-ok');
+    
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.innerHTML = '<span>🧹 Очистить кэш</span>';
+    }, 600);
+  });
+
+</script>
+</body>
+</html>

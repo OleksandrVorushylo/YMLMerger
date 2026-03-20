@@ -1,0 +1,19 @@
+{
+  "name": "yml-merger",
+  "version": "1.0.0",
+  "description": "HoI4 YML Merger — CLI & Web UI",
+  "main": "merge.js",
+  "scripts": {
+    "start": "node merge.js",
+    "web": "node server.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@vitalets/google-translate-api": "^9.2.1",
+    "archiver": "^7.0.1",
+    "axios": "^1.13.6",
+    "express": "^5.2.1",
+    "multer": "^2.1.1"
+  }
+}

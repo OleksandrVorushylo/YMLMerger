@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YML Merger</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; padding: 2rem; }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+    .desc { font-size: 14px; color: #666; margin-bottom: 2rem; line-height: 1.6; }
+    .drop-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1rem; }
+    .drop { border: 1px solid #ddd; border-radius: 10px; padding: 1.25rem; text-align: center; cursor: pointer; background: #fff; transition: border-color 0.15s, background 0.15s; }
+    .drop:hover { border-color: #aaa; }
+    .drop.has-file { border-color: #1D9E75; background: #edfaf5; }
+    .drop label { font-size: 12px; font-weight: 600; color: #888; display: block; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; pointer-events: none; }
+    .drop .filename { font-size: 13px; color: #0F6E56; font-weight: 500; word-break: break-all; }
+    .drop .hint { font-size: 12px; color: #aaa; margin-top: 4px; }
+    input[type=file] { display: none; }
+    button#run { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #ccc; background: #fff; font-size: 14px; font-weight: 500; cursor: pointer; color: #1a1a1a; transition: background 0.15s; }
+    button#run:hover { background: #f0f0ec; }
+    button#run:disabled { opacity: 0.4; cursor: not-allowed; }
+    .log { margin-top: 1rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #e0e0e0; background: #fff; font-size: 13px; line-height: 1.8; font-family: monospace; }
+    .added { color: #0F6E56; }
+    .ok { color: #555; }
+    .dl-btn { display: block; width: 100%; margin-top: 1rem; padding: 11px; border-radius: 8px; border: 1px solid #1D9E75; background: #edfaf5; color: #085041; font-size: 14px; font-weight: 500; cursor: pointer; text-align: center; transition: background 0.15s; }
+    .dl-btn:hover { background: #c5f0e0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>YML Merger</h1>
+    <p class="desc">
+      Загрузи английский файл (источник) и русский файл (цель).<br>
+      Ключи, которых нет в русском, будут добавлены с английскими значениями на то же место.
+    </p>
+
+    <div class="drop-row">
+      <div class="drop" id="drop-en" onclick="document.getElementById('file-en').click()">
+        <label>Английский (источник)</label>
+        <div class="filename" id="name-en">— нет файла —</div>
+        <div class="hint">l_english.yml</div>
+        <input type="file" id="file-en" accept=".yml,.yaml">
+      </div>
+      <div class="drop" id="drop-ru" onclick="document.getElementById('file-ru').click()">
+        <label>Русский (цель)</label>
+        <div class="filename" id="name-ru">— нет файла —</div>
+        <div class="hint">l_russian.yml</div>
+        <input type="file" id="file-ru" accept=".yml,.yaml">
+      </div>
+    </div>
+
+    <button id="run" disabled>Запустить</button>
+
+    <div class="log" id="log" style="display:none"></div>
+    <button class="dl-btn" id="dl" style="display:none">⬇ Скачать исправленный русский файл</button>
+  </div>
+
+  <script>
+    let enText = null, ruText = null;
+
+    function readFile(inputId, nameId, dropId, cb) {
+      const input = document.getElementById(inputId);
+      input.addEventListener('change', () => {
+        const f = input.files[0];
+        if (!f) return;
+        document.getElementById(nameId).textContent = f.name;
+        document.getElementById(dropId).classList.add('has-file');
+        const r = new FileReader();
+        r.onload = e => { cb(e.target.result); checkReady(); };
+        r.readAsText(f, 'utf-8');
+      });
+    }
+
+    readFile('file-en', 'name-en', 'drop-en', t => { enText = t; });
+    readFile('file-ru', 'name-ru', 'drop-ru', t => { ruText = t; });
+
+    function checkReady() {
+      document.getElementById('run').disabled = !(enText && ruText);
+    }
+
+    function parseKeys(text) {
+      const map = new Map();
+      for (const line of text.split('\n')) {
+        const m = line.match(/^(\s+)([\w.]+):\s*(".*"|'.*'|.*)/);
+        if (m) map.set(m[2], { indent: m[1], value: m[3].trim() });
+      }
+      return map;
+    }
+
+    function getKeyOrder(text) {
+      const order = [];
+      for (const line of text.split('\n')) {
+        const m = line.match(/^(\s+)([\w.]+):/);
+        if (m) order.push(m[2]);
+      }
+      return order;
+    }
+
+    function insertMissing(enText, ruText) {
+      const enKeys = parseKeys(enText);
+      const ruKeys = parseKeys(ruText);
+      const enOrder = getKeyOrder(enText);
+
+      const added = [];
+      const ruLines = ruText.split('\n');
+
+      for (const key of enOrder) {
+        if (ruKeys.has(key)) continue;
+
+        const { indent, value } = enKeys.get(key);
+        const newLine = `${indent}${key}: ${value}`;
+
+        // Find closest preceding key that exists in ru
+        const keyIdx = enOrder.indexOf(key);
+        let insertAfterKey = null;
+        for (let i = keyIdx - 1; i >= 0; i--) {
+          if (ruKeys.has(enOrder[i])) { insertAfterKey = enOrder[i]; break; }
+        }
+
+        let inserted = false;
+        if (insertAfterKey) {
+          const afterIdx = ruLines.findIndex(l => {
+            const m = l.match(/^(\s+)([\w.]+):/);
+            return m && m[2] === insertAfterKey;
+          });
+          if (afterIdx !== -1) {
+            ruLines.splice(afterIdx + 1, 0, newLine);
+            ruKeys.set(key, { indent, value });
+            added.push(key);
+            inserted = true;
+          }
+        }
+
+        if (!inserted) {
+          // Fallback: append before trailing empty lines
+          let insertIdx = ruLines.length - 1;
+          while (insertIdx > 0 && ruLines[insertIdx].trim() === '') insertIdx--;
+          ruLines.splice(insertIdx + 1, 0, newLine);
+          ruKeys.set(key, { indent, value });
+          added.push(key);
+        }
+      }
+
+      return { result: ruLines.join('\n'), added };
+    }
+
+    document.getElementById('run').addEventListener('click', () => {
+      const { result, added } = insertMissing(enText, ruText);
+
+      const log = document.getElementById('log');
+      log.style.display = '';
+
+      if (added.length === 0) {
+        log.innerHTML = '<span class="ok">Все ключи уже присутствуют в русском файле. Ничего не добавлено.</span>';
+      } else {
+        log.innerHTML =
+          `<span class="ok">Добавлено ключей: <b>${added.length}</b></span><br><br>` +
+          added.map(k => `<span class="added">+ ${k}</span>`).join('<br>');
+      }
+
+      const blob = new Blob([result], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const dl = document.getElementById('dl');
+      dl.style.display = '';
+      dl.onclick = () => {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '00_Map_Modes_l_russian_fixed.yml';
+        a.click();
+      };
+    });
+  </script>
+</body>
+</html>
